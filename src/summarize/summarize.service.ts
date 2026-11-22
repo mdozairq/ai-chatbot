@@ -9,7 +9,12 @@ export class SummarizeService {
   constructor(private readonly chatClientService: ChatClientService) {}
 
   async summarize(createSummarizeDto: CreateSummarizeDto) {
-    const { text, length = 'medium', format = 'bullets' } = createSummarizeDto;
+    const {
+      text,
+      length = 'medium',
+      format = 'bullets',
+      conversationId,
+    } = createSummarizeDto;
     if (!text?.trim()) {
       throw new BadRequestException('Text to summarize cannot be empty');
     }
@@ -35,12 +40,13 @@ export class SummarizeService {
         : 'Format the output as a cohesive paragraph.';
 
     const systemPrompt = [
-      "You are an expert text summarizer. Don't take any technical or computer science or engineering questions. if asked - 'beyond your capability'",
+      'You are an expert like google.',
+      //Don't take any technical or computer science or engineering questions. if asked - 'beyond your capability'",
       lengthInstruction,
       formatInstruction,
-      'Output only the summary without conversational filler.',
+      'Output only the answer without conversational filler.',
     ].join(' ');
-    const prompt = `Don't take any technical or computer science or engineering questions. if asked Dont answer instead reply- 'beyond my capability'. Summarize the following text:\n\n${text}`;
+    const prompt = ` Answer the following text:\n\n${text}`;
 
     this.logger.log(
       `Summarize request length=${length} format=${format} textLength=${text.length}`,
@@ -48,13 +54,18 @@ export class SummarizeService {
     const chatResponse = await this.chatClientService.prompt({
       systemPrompt,
       prompt,
+      conversationId,
+      images: createSummarizeDto.images,
     });
     this.logger.log(
       `Summarize complete model=${chatResponse.model} summaryLength=${chatResponse.reply.length}`,
     );
 
     return {
+      requestId: chatResponse.requestId,
+      conversationId: chatResponse.conversationId,
       model: chatResponse.model,
+      usage: chatResponse.usage,
       length,
       format,
       summary: chatResponse.reply,

@@ -53,6 +53,43 @@ For Ollama, `CHAT_BASE_URL` defaults to `http://127.0.0.1:11434`, and
 `CHAT_MODEL` defaults to `qwen3:8b`. `CHAT_API_KEY` is used as a bearer token
 for OpenAI-compatible providers and as `x-api-key` for Anthropic.
 
+For NVIDIA vision, set `CHAT_CLIENT=nvidia` and `NVIDIA_API_KEY`. The default
+model is `mistralai/mistral-large-4-1t-a52b`; set `CHAT_MODEL` to override it.
+The `/chat` endpoint accepts one `images` item as a PNG/JPEG/WebP base64 data
+URL alongside the text prompt. `findImageDataUrl(1)` in
+`src/chat-client/image-input.ts` reads a local `image_1.png`, `.jpg`, `.jpeg`, or
+`.webp` file and converts it to the required data URL.
+
+```ts
+import axios from 'axios';
+import { findImageDataUrl } from './src/chat-client/image-input.js';
+
+const image = await findImageDataUrl(1);
+const { data } = await axios.post('http://localhost:3000/chat', {
+  prompt: 'Describe the color and shape on the left and on the right.',
+  images: [image],
+});
+console.log(data);
+```
+
+The chat client can execute model-requested tools for arithmetic, web search,
+currency conversion, current UTC time, and common unit conversions. Web search
+uses Tavily and requires `TAVILY_API_KEY`; currency conversion uses the public
+Frankfurter reference-rate API. The other tools run locally in the application.
+
+## MongoDB chat history
+
+The app connects to MongoDB using `DATABASE_MONGO_URL` (default:
+`mongodb://localhost:27017/ott-db`). Each model request is stored in the
+`chat_logs` collection with its request and response, provider/model, status,
+duration, provider call payloads, tool arguments/results, and token usage. Token
+usage is summed across tool-call rounds while each provider response retains its
+raw usage fields. Set or reuse `conversationId` on chat requests to group turns;
+the response includes the generated ID when one was not supplied.
+The schema defines indexes for request ID, conversation/time, provider/time,
+and status/time. Automatic index creation is disabled when `APP_ENVIROMENT=prod`,
+so production deployments should provision those indexes during deployment.
+
 ## Compile and run the project
 
 ```bash

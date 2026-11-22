@@ -25,9 +25,12 @@
     "@nestjs/common": "^12.0.1",
     "@nestjs/core": "^12.0.1",
     "@nestjs/mapped-types": "^12.0.1",
+    "@nestjs/mongoose": "^12.0.1",
     "@nestjs/platform-express": "^12.0.1",
     "axios": "^1.21.1",
+    "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "mongoose": "^9.12.3",
     "ollama": "^0.6.4",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"

@@ -10,6 +10,7 @@ export interface Config {
     client: string;
     base_url?: string;
     api_key?: string;
+    web_search_api_key?: string;
     model: string;
     timeout_ms: number;
   };
@@ -36,6 +37,8 @@ export const Configs = (): Config => {
     return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
   };
 
+  const chatClient = (process.env.CHAT_CLIENT || 'nvidia').toLowerCase();
+
   return {
     env: process.env.APP_ENVIROMENT || 'dev',
     context: process.env.CONTEXT || 'ott-platform',
@@ -54,10 +57,17 @@ export const Configs = (): Config => {
     admin_secret_key:
       process.env.ADMIN_SECRET_KEY || 'e3fd2ac5-c939-491b-aecf-0666908c071c',
     chat: {
-      client: (process.env.CHAT_CLIENT || 'ollama').toLowerCase(),
+      client: chatClient,
       base_url: process.env.CHAT_BASE_URL,
-      api_key: process.env.CHAT_API_KEY,
-      model: process.env.CHAT_MODEL || 'qwen3:8b',
+      api_key:
+        process.env.CHAT_API_KEY ||
+        (chatClient === 'nvidia' ? process.env.NVIDIA_API_KEY : undefined),
+      web_search_api_key: process.env.TAVILY_API_KEY,
+      model:
+        process.env.CHAT_MODEL ||
+        (chatClient === 'nvidia'
+          ? 'mistralai/mistral-large-4-1t-a52b'
+          : 'qwen3:8b'),
       timeout_ms: readPositiveInteger(process.env.CHAT_TIMEOUT_MS, 60_000),
     },
   };

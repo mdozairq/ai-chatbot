@@ -1,4 +1,12 @@
-import { IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
 export class CreateSummarizeDto {
   @IsString()
@@ -18,4 +26,15 @@ export class CreateSummarizeDto {
     message: 'Format must be paragraph or bullets',
   })
   format?: 'paragraph' | 'bullets' = 'bullets';
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  conversationId?: string;
+
+  @IsArray()
+  @ArrayMaxSize(1)
+  @IsString({ each: true })
+  @IsOptional()
+  images?: string[];
 }
