@@ -1,0 +1,64 @@
+export interface Config {
+  env: string;
+  context: string;
+  port: number;
+  databases: {
+    mongo_db: MongoDb;
+  };
+  admin_secret_key: string;
+  chat: {
+    client: string;
+    base_url?: string;
+    api_key?: string;
+    model: string;
+    timeout_ms: number;
+  };
+  jwt: {
+    key: string;
+    secret: string;
+    expires_in: string;
+  };
+}
+
+export interface MongoDb {
+  url: string;
+}
+
+function readPort(): number {
+  const raw = process.env.APP_PORT ?? process.env.PORT ?? '3000';
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) ? parsed : 3000;
+}
+
+export const Configs = (): Config => {
+  const readPositiveInteger = (value: string | undefined, fallback: number) => {
+    const parsed = Number.parseInt(value ?? '', 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+  };
+
+  return {
+    env: process.env.APP_ENVIROMENT || 'dev',
+    context: process.env.CONTEXT || 'ott-platform',
+    port: readPort(),
+    databases: {
+      mongo_db: {
+        url:
+          process.env.DATABASE_MONGO_URL || 'mongodb://localhost:27017/ott-db',
+      },
+    },
+    jwt: {
+      key: '1223425234523',
+      secret: 'jldsfjaldjfalksfnasff747539745hfhafa',
+      expires_in: '1d',
+    },
+    admin_secret_key:
+      process.env.ADMIN_SECRET_KEY || 'e3fd2ac5-c939-491b-aecf-0666908c071c',
+    chat: {
+      client: (process.env.CHAT_CLIENT || 'ollama').toLowerCase(),
+      base_url: process.env.CHAT_BASE_URL,
+      api_key: process.env.CHAT_API_KEY,
+      model: process.env.CHAT_MODEL || 'qwen3:8b',
+      timeout_ms: readPositiveInteger(process.env.CHAT_TIMEOUT_MS, 60_000),
+    },
+  };
+};
