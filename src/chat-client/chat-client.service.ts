@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import axios, { type AxiosError } from 'axios';
 import { createHash, randomUUID } from 'node:crypto';
+import { StringDecoder } from 'node:string_decoder';
 import { APP_CONFIG } from '../config/config.module.js';
 import type { Config } from '../config/config.js';
 import { PromptPayloadDto, RoleEnum } from './dto/prompt.dto.js';
@@ -29,6 +30,20 @@ type ChatResult = ProviderReply & {
 };
 type ToolCall = { id: string; name: string; arguments: unknown };
 type ChatMessage = Record<string, unknown>;
+type StreamEvent =
+  | { type: 'delta'; text: string }
+  | {
+      type: 'done';
+      requestId: string;
+      conversationId: string;
+      model: string;
+      usage: {
+        promptTokens: number;
+        completionTokens: number;
+        totalTokens: number;
+      };
+    }
+  | { type: 'error'; message: string };
 
 const DEFAULT_BASE_URLS: Record<string, string> = {
   openai: 'https://api.openai.com/v1',
@@ -198,6 +213,130 @@ export class ChatClientService {
     }
   }
 
+  /** Stream provider text deltas as they arrive; tool calls remain on /chat. */
+  async *promptStream(
+    promptPayload: PromptPayloadDto,
+    signal?: AbortSignal,
+  ): AsyncGenerator<StreamEvent> {
+    const client = this.config.chat.client;
+    const model = promptPayload.model || this.config.chat.model;
+    const baseUrl = (
+      this.config.chat.base_url || DEFAULT_BASE_URLS[client]
+    )?.replace(/\/+$/, '');
+    if (!baseUrl) {
+      yield { type: 'error', message: `Unsupported chat client "${client}"` };
+      return;
+    }
+
+    const images = (promptPayload.images ?? []).map((image) =>
+      this.validateImageDataUrl(image),
+    );
+    const systemPrompt = promptPayload.systemPrompt?.trim();
+    const messages: ChatMessage[] = [];
+    if (systemPrompt && client !== 'anthropic' && client !== 'claude') {
+      messages.push({ role: RoleEnum.SYSTEM, content: systemPrompt });
+    }
+    messages.push({
+      role: promptPayload.role || RoleEnum.USER,
+      content: this.openAiContent(promptPayload.prompt, images),
+    });
+
+    const requestId = randomUUID();
+    const conversationId = promptPayload.conversationId || randomUUID();
+    const startedAt = Date.now();
+    const replyParts: string[] = [];
+    const usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
+    const headers = {
+      ...this.headersFor(client),
+      Accept: 'text/event-stream',
+    };
+
+    await this.chatLog.start({
+      requestId,
+      conversationId,
+      provider: client,
+      requestedModel: model,
+      request: {
+        apiBaseUrl: this.safeBaseUrl(baseUrl),
+        systemPrompt,
+        prompt: promptPayload.prompt,
+        role: promptPayload.role || RoleEnum.USER,
+        streaming: true,
+        toolsEnabled: false,
+        images: images.map((image) => this.imageAuditMetadata(image)),
+      },
+    });
+
+    try {
+      const stream = await this.startTextStream(
+        client,
+        baseUrl,
+        model,
+        messages,
+        systemPrompt,
+        headers,
+        signal,
+      );
+      for await (const part of this.readTextStream(client, stream)) {
+        if (part.text) {
+          replyParts.push(part.text);
+          yield { type: 'delta', text: part.text };
+        }
+        if (part.usage) {
+          if (part.usage.promptTokens > 0) {
+            usage.promptTokens = part.usage.promptTokens;
+          }
+          if (part.usage.completionTokens > 0) {
+            usage.completionTokens = part.usage.completionTokens;
+          }
+          usage.totalTokens = Math.max(
+            usage.totalTokens,
+            part.usage.totalTokens,
+            usage.promptTokens + usage.completionTokens,
+          );
+        }
+      }
+      const rawReply = replyParts.join('');
+      if (!rawReply.trim())
+        throw new Error('The chat API returned an empty response');
+
+      const durationMs = Date.now() - startedAt;
+      await this.chatLog.complete(requestId, {
+        resolvedModel: model,
+        response: { reply: rawReply.trim(), rawReply },
+        tokenUsage: usage,
+        providerCalls: [
+          {
+            round: 1,
+            requestMessages: this.auditMessages(messages),
+            streaming: true,
+            durationMs,
+            usage,
+          },
+        ],
+        toolCalls: [],
+        durationMs,
+      });
+      yield { type: 'done', requestId, conversationId, model, usage };
+    } catch (error: unknown) {
+      const message = this.getErrorMessage(error);
+      await this.chatLog.fail(
+        requestId,
+        {
+          name: error instanceof Error ? error.name : 'Error',
+          message,
+          stack: error instanceof Error ? error.stack : undefined,
+          ...this.providerErrorDetails(error),
+        },
+        Date.now() - startedAt,
+        [],
+        [],
+        usage,
+      );
+      yield { type: 'error', message };
+    }
+  }
+
   /** Backward-compatible method name; new callers should use prompt(). */
   async chat(payload: PromptPayloadDto): Promise<ChatResult> {
     return this.prompt(payload);
@@ -294,6 +433,170 @@ export class ChatClientService {
       },
     );
     return data;
+  }
+
+  private async startTextStream(
+    client: string,
+    baseUrl: string,
+    model: string,
+    messages: ChatMessage[],
+    systemPrompt: string | undefined,
+    headers: Record<string, string>,
+    signal?: AbortSignal,
+  ): Promise<AsyncIterable<unknown>> {
+    const config = {
+      timeout: this.config.chat.timeout_ms,
+      headers,
+      signal,
+      responseType: 'stream' as const,
+    };
+    if (client === 'ollama') {
+      const { data } = await axios.post(
+        `${baseUrl}/api/chat`,
+        { model, messages: this.toOllamaMessages(messages), stream: true },
+        config,
+      );
+      return data as AsyncIterable<unknown>;
+    }
+    if (client === 'anthropic' || client === 'claude') {
+      const { data } = await axios.post(
+        `${baseUrl}/v1/messages`,
+        {
+          model,
+          max_tokens: 4096,
+          stream: true,
+          ...(systemPrompt ? { system: systemPrompt } : {}),
+          messages: this.toAnthropicMessages(
+            messages.filter((message) => message.role !== RoleEnum.SYSTEM),
+          ),
+        },
+        config,
+      );
+      return data as AsyncIterable<unknown>;
+    }
+
+    const nvidiaOptions =
+      client === 'nvidia'
+        ? {
+            max_tokens: 4096,
+            temperature: 0.5,
+            top_p: 1,
+            frequency_penalty: 0,
+            presence_penalty: 0,
+            reasoning_effort: 'high',
+            stream_options: { include_usage: true },
+          }
+        : {};
+    const usageOptions =
+      client === 'openai' ? { stream_options: { include_usage: true } } : {};
+    const { data } = await axios.post(
+      `${baseUrl}/chat/completions`,
+      { model, messages, stream: true, ...usageOptions, ...nvidiaOptions },
+      config,
+    );
+    return data as AsyncIterable<unknown>;
+  }
+
+  private async *readTextStream(
+    client: string,
+    stream: AsyncIterable<unknown>,
+  ): AsyncGenerator<{
+    text?: string;
+    usage?: {
+      promptTokens: number;
+      completionTokens: number;
+      totalTokens: number;
+    };
+  }> {
+    if (client === 'ollama') {
+      for await (const line of this.readLines(stream)) {
+        if (!line.trim()) continue;
+        const chunk = this.asRecord(JSON.parse(line));
+        const content = this.textValue(this.asRecord(chunk.message).content);
+        if (content) yield { text: content };
+        if (chunk.done === true || chunk.prompt_eval_count !== undefined) {
+          yield { usage: this.extractTokenUsage(client, chunk) };
+        }
+      }
+      return;
+    }
+
+    for await (const payload of this.readSsePayloads(stream)) {
+      if (payload === '[DONE]') continue;
+      const event = this.asRecord(JSON.parse(payload));
+      if (client === 'anthropic' || client === 'claude') {
+        if (event.type === 'message_start') {
+          const providerUsage = this.asRecord(
+            this.asRecord(event.message).usage,
+          );
+          const promptTokens = this.tokenCount(providerUsage.input_tokens);
+          yield {
+            usage: {
+              promptTokens,
+              completionTokens: 0,
+              totalTokens: promptTokens,
+            },
+          };
+        } else if (event.type === 'content_block_delta') {
+          const delta = this.asRecord(event.delta);
+          if (delta.type === 'text_delta' && typeof delta.text === 'string') {
+            yield { text: delta.text };
+          }
+        } else if (event.type === 'message_delta') {
+          const completionTokens = this.tokenCount(
+            this.asRecord(event.usage).output_tokens,
+          );
+          yield {
+            usage: {
+              promptTokens: 0,
+              completionTokens,
+              totalTokens: completionTokens,
+            },
+          };
+        }
+      } else {
+        const choices = Array.isArray(event.choices) ? event.choices : [];
+        const delta = this.asRecord(this.asRecord(choices[0]).delta);
+        if (typeof delta.content === 'string' && delta.content) {
+          yield { text: delta.content };
+        }
+        if (event.usage) {
+          yield { usage: this.extractTokenUsage(client, event) };
+        }
+      }
+    }
+  }
+
+  private async *readLines(
+    stream: AsyncIterable<unknown>,
+  ): AsyncGenerator<string> {
+    const decoder = new StringDecoder('utf8');
+    let buffer = '';
+    for await (const chunk of stream) {
+      buffer += Buffer.isBuffer(chunk) ? decoder.write(chunk) : String(chunk);
+      let boundary: number;
+      while ((boundary = buffer.indexOf('\n')) >= 0) {
+        yield buffer.slice(0, boundary).replace(/\r$/, '');
+        buffer = buffer.slice(boundary + 1);
+      }
+    }
+    buffer += decoder.end();
+    if (buffer) yield buffer.replace(/\r$/, '');
+  }
+
+  private async *readSsePayloads(
+    stream: AsyncIterable<unknown>,
+  ): AsyncGenerator<string> {
+    let dataLines: string[] = [];
+    for await (const line of this.readLines(stream)) {
+      if (line === '') {
+        if (dataLines.length) yield dataLines.join('\n');
+        dataLines = [];
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trimStart());
+      }
+    }
+    if (dataLines.length) yield dataLines.join('\n');
   }
 
   private validateImageDataUrl(value: string): {
@@ -613,10 +916,15 @@ export class ChatClientService {
   ): Record<string, unknown> | undefined {
     const axiosError = error as AxiosError<unknown>;
     if (!axiosError.isAxiosError) return undefined;
+    const providerResponse = axiosError.response?.data;
     return {
       providerStatus: axiosError.response?.status,
       providerCode: axiosError.code,
-      providerResponse: axiosError.response?.data,
+      ...(providerResponse === null ||
+      typeof providerResponse === 'string' ||
+      (typeof providerResponse === 'object' && !('pipe' in providerResponse))
+        ? { providerResponse }
+        : {}),
     };
   }
 
