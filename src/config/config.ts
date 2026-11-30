@@ -50,9 +50,9 @@ export const Configs = (): Config => {
       },
     },
     jwt: {
-      key: '1223425234523',
-      secret: 'jldsfjaldjfalksfnasff747539745hfhafa',
-      expires_in: '1d',
+      key: process.env.JWT_KEY || "b163e1a7-4b11-4a29-9a67-41279f250d07",
+      secret: process.env.JWT_SECRET || "66f14b95-ee50-4f55-bd13-d073f802ccbe",
+      expires_in: process.env.EXPIRY_IN || "1d",
     },
     admin_secret_key:
       process.env.ADMIN_SECRET_KEY || 'e3fd2ac5-c939-491b-aecf-0666908c071c',

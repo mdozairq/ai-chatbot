@@ -88,6 +88,12 @@ export class ChatClientService {
     if (systemPrompt && client !== 'anthropic' && client !== 'claude') {
       messages.push({ role: RoleEnum.SYSTEM, content: systemPrompt });
     }
+    if (promptPayload.conversationId) {
+      const priorMessages = await this.chatLog.getRecentMessages(
+        promptPayload.conversationId,
+      );
+      messages.push(...priorMessages);
+    }
     messages.push({
       role: promptPayload.role || RoleEnum.USER,
       content: this.openAiContent(promptPayload.prompt, images),
@@ -235,6 +241,12 @@ export class ChatClientService {
     const messages: ChatMessage[] = [];
     if (systemPrompt && client !== 'anthropic' && client !== 'claude') {
       messages.push({ role: RoleEnum.SYSTEM, content: systemPrompt });
+    }
+    if (promptPayload.conversationId) {
+      const priorMessages = await this.chatLog.getRecentMessages(
+        promptPayload.conversationId,
+      );
+      messages.push(...priorMessages);
     }
     messages.push({
       role: promptPayload.role || RoleEnum.USER,

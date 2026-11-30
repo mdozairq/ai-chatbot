@@ -90,6 +90,13 @@ The schema defines indexes for request ID, conversation/time, provider/time,
 and status/time. Automatic index creation is disabled when `APP_ENVIROMENT=prod`,
 so production deployments should provision those indexes during deployment.
 
+The chat API exposes `POST /chat` for tool-enabled responses and `POST
+/chat/stream` for streamed text responses. Use
+`GET /chat/conversations/:conversationId` to load a known thread. The browser
+keeps its own recently used conversation IDs, so the API does not expose a
+server-wide history listing. Pass the returned `conversationId` on later
+prompts to continue with the last 20 successful text turns as model context.
+
 ## Compile and run the project
 
 ```bash

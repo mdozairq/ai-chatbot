@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { ChatLog, ChatLogStatus } from './schemas/chat-log.schema.js';
@@ -62,5 +62,46 @@ export class ChatLogService {
         },
       )
       .exec();
+  }
+
+  async getConversation(conversationId: string) {
+    const turns = await this.model
+      .find({ conversationId })
+      .select(
+        'requestId conversationId provider requestedModel resolvedModel status request response tokenUsage toolCalls error createdAt durationMs',
+      )
+      .sort({ createdAt: 1 })
+      .lean()
+      .exec();
+    if (turns.length === 0) {
+      throw new NotFoundException('Chat conversation not found');
+    }
+    return turns;
+  }
+
+  async getRecentMessages(
+    conversationId: string,
+    limit = 20,
+  ): Promise<Array<{ role: 'user' | 'assistant'; content: string }>> {
+    const turns = await this.model
+      .find({ conversationId, status: ChatLogStatus.SUCCEEDED })
+      .select('request.prompt response.reply')
+      .sort({ createdAt: -1 })
+      .limit(Math.min(50, Math.max(1, limit)))
+      .lean()
+      .exec();
+    return turns.reverse().flatMap((turn) => {
+      const request = turn.request as { prompt?: unknown } | undefined;
+      const response = turn.response as { reply?: unknown } | undefined;
+      const messages: Array<{ role: 'user' | 'assistant'; content: string }> =
+        [];
+      if (typeof request?.prompt === 'string') {
+        messages.push({ role: 'user', content: request.prompt });
+      }
+      if (typeof response?.reply === 'string') {
+        messages.push({ role: 'assistant', content: response.reply });
+      }
+      return messages;
+    });
   }
 }

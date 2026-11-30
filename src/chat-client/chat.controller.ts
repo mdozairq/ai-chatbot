@@ -1,21 +1,32 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   HttpStatus,
   Logger,
+  Param,
   Post,
   Res,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { PromptPayloadDto } from './dto/prompt.dto.js';
 import { ChatClientService } from './chat-client.service.js';
+import { ChatLogService } from '../chat-log/chat-log.service.js';
 
 @Controller('chat')
 export class ChatController {
   private readonly logger = new Logger(ChatController.name);
 
-  constructor(private readonly chatClientService: ChatClientService) {}
+  constructor(
+    private readonly chatClientService: ChatClientService,
+    private readonly chatLogService: ChatLogService,
+  ) {}
+
+  @Get('conversations/:conversationId')
+  async getConversation(@Param('conversationId') conversationId: string) {
+    return this.chatLogService.getConversation(conversationId);
+  }
 
   @Post()
   @HttpCode(HttpStatus.OK)
