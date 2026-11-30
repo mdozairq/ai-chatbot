@@ -4,12 +4,14 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Logger,
   Param,
   Post,
   Query,
   Req,
   Res,
+  ValidationPipe,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { PromptPayloadDto } from './dto/prompt.dto.js';
@@ -25,8 +27,9 @@ export class ChatController {
   private readonly logger = new Logger(ChatController.name);
 
   constructor(
+    @Inject(ChatClientService)
     private readonly chatClientService: ChatClientService,
-    private readonly chatLogService: ChatLogService,
+    @Inject(ChatLogService) private readonly chatLogService: ChatLogService,
   ) {}
 
   @Get('conversations')
@@ -52,7 +55,8 @@ export class ChatController {
   @Post()
   @HttpCode(HttpStatus.OK)
   async prompt(
-    @Body() payload: PromptPayloadDto,
+    @Body(new ValidationPipe({ expectedType: PromptPayloadDto }))
+    payload: PromptPayloadDto,
     @Req() request: Request & { user: GoogleUser },
   ) {
     this.logger.log(
@@ -64,7 +68,8 @@ export class ChatController {
   @Post('stream')
   @HttpCode(HttpStatus.OK)
   async stream(
-    @Body() payload: PromptPayloadDto,
+    @Body(new ValidationPipe({ expectedType: PromptPayloadDto }))
+    payload: PromptPayloadDto,
     @Req() request: Request & { user: GoogleUser },
     @Res() response: Response,
   ) {

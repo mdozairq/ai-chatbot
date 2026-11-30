@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
 import { ChatClientService } from '../chat-client/chat-client.service.js';
 import { CreateSummarizeDto } from './dto/create-summarize.dto.js';
 
@@ -6,7 +6,10 @@ import { CreateSummarizeDto } from './dto/create-summarize.dto.js';
 export class SummarizeService {
   private readonly logger = new Logger(SummarizeService.name);
 
-  constructor(private readonly chatClientService: ChatClientService) {}
+  constructor(
+    @Inject(ChatClientService)
+    private readonly chatClientService: ChatClientService,
+  ) {}
 
   async summarize(createSummarizeDto: CreateSummarizeDto, userId: string) {
     const {

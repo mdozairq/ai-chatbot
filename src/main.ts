@@ -1,3 +1,4 @@
+import 'reflect-metadata';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { existsSync } from 'node:fs';
@@ -22,4 +23,7 @@ async function bootstrap() {
   );
 }
 if (existsSync('.env')) process.loadEnvFile('.env');
-await bootstrap();
+void bootstrap().catch((error: unknown) => {
+  console.error('Nest application failed to start', error);
+  process.exitCode = 1;
+});

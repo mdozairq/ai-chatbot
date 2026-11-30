@@ -63,8 +63,8 @@ export class ChatClientService {
 
   constructor(
     @Inject(APP_CONFIG) private readonly config: Config,
-    private readonly chatTools: ChatToolsService,
-    private readonly chatLog: ChatLogService,
+    @Inject(ChatToolsService) private readonly chatTools: ChatToolsService,
+    @Inject(ChatLogService) private readonly chatLog: ChatLogService,
   ) {}
 
   /** Send a prompt and execute any supported tool calls before returning. */

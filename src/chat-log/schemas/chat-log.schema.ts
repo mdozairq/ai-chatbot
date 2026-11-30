@@ -9,25 +9,30 @@ export enum ChatLogStatus {
 
 @Schema({ collection: 'chat_logs', timestamps: true, versionKey: false })
 export class ChatLog {
-  @Prop({ required: true, unique: true, index: true })
+  @Prop({ type: String, required: true, unique: true, index: true })
   requestId: string;
 
-  @Prop({ required: true, index: true })
+  @Prop({ type: String, required: true, index: true })
   conversationId: string;
 
-  @Prop({ required: true, index: true })
+  @Prop({ type: String, required: true, index: true })
   userId: string;
 
-  @Prop({ required: true, index: true })
+  @Prop({ type: String, required: true, index: true })
   provider: string;
 
-  @Prop({ required: true })
+  @Prop({ type: String, required: true })
   requestedModel: string;
 
-  @Prop()
+  @Prop({ type: String })
   resolvedModel?: string;
 
-  @Prop({ required: true, enum: Object.values(ChatLogStatus), index: true })
+  @Prop({
+    type: String,
+    required: true,
+    enum: Object.values(ChatLogStatus),
+    index: true,
+  })
   status: ChatLogStatus;
 
   @Prop({ type: MongooseSchema.Types.Mixed, required: true })
@@ -45,7 +50,7 @@ export class ChatLog {
   @Prop({ type: [MongooseSchema.Types.Mixed], default: [] })
   toolCalls: Record<string, unknown>[];
 
-  @Prop()
+  @Prop({ type: Number })
   durationMs?: number;
 
   @Prop({ type: MongooseSchema.Types.Mixed })

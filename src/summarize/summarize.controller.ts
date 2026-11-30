@@ -3,9 +3,11 @@ import {
   Controller,
   HttpCode,
   HttpStatus,
+  Inject,
   Logger,
   Post,
   Req,
+  ValidationPipe,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { CreateSummarizeDto } from './dto/create-summarize.dto.js';
@@ -19,12 +21,16 @@ import type { GoogleUser } from '../auth/auth.service.js';
 export class SummarizeController {
   private readonly logger = new Logger(SummarizeController.name);
 
-  constructor(private readonly summarizeService: SummarizeService) {}
+  constructor(
+    @Inject(SummarizeService)
+    private readonly summarizeService: SummarizeService,
+  ) {}
 
   @Post()
   @HttpCode(HttpStatus.OK)
   async create(
-    @Body() createSummarizeDto: CreateSummarizeDto,
+    @Body(new ValidationPipe({ expectedType: CreateSummarizeDto }))
+    createSummarizeDto: CreateSummarizeDto,
     @Req() request: Request & { user: GoogleUser },
   ) {
     this.logger.log(
