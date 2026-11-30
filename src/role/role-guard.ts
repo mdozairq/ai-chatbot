@@ -1,4 +1,3 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
   CanActivate,
   ExecutionContext,
@@ -10,6 +9,7 @@ import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
 import { Configs } from '../config/config.js';
 import { HttpError } from '../errors/custom.errors.js';
+import { AuthService, type GoogleUser } from '../auth/auth.service.js';
 import { ROLES_KEY } from './role-decorators.js';
 import { Role } from './role.enum.js';
 
@@ -17,7 +17,10 @@ import { Role } from './role.enum.js';
 export class RolesGuard implements CanActivate {
   private readonly logger = new Logger(RolesGuard.name);
 
-  constructor(private reflector: Reflector) {}
+  constructor(
+    private reflector: Reflector,
+    private readonly authService: AuthService,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const requiredRoles = this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, [
@@ -70,22 +73,21 @@ export class RolesGuard implements CanActivate {
     return authorized;
   }
 
-  private authorizeUser(request: Request): boolean {
-    this.logger.debug('Validating role if USER');
+  private async authorizeUser(request: Request): Promise<boolean> {
     const token = this.readBearerToken(request);
     if (!token) {
       this.logger.warn('User request missing Authorization header');
-      throw HttpError(HttpStatus.UNAUTHORIZED, 'Unauthorized user!');
+      throw HttpError(HttpStatus.UNAUTHORIZED, 'Google sign-in required');
     }
 
     try {
-      this.verifyJwt(token, Configs().jwt.secret);
-      this.logger.log('User token accepted');
+      const user = this.authService.verifySessionToken(token);
+      (request as Request & { user?: GoogleUser }).user = user;
       return true;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`User token rejected: ${message}`);
-      throw HttpError(HttpStatus.UNAUTHORIZED, 'Unauthorized user!');
+      throw HttpError(HttpStatus.UNAUTHORIZED, 'Invalid or expired sign-in session');
     }
   }
 
@@ -94,38 +96,5 @@ export class RolesGuard implements CanActivate {
       request.headers.authorization ?? request.headers['Authorization'];
     const value = Array.isArray(header) ? header[0] : header;
     return value?.replace(/^Bearer\s+/i, '');
-  }
-
-  private verifyJwt(token: string, secret: string): void {
-    const parts = token.split('.');
-    if (parts.length !== 3) {
-      throw new Error('Malformed token');
-    }
-
-    const [encodedHeader, encodedPayload, encodedSignature] = parts;
-    const header = JSON.parse(
-      Buffer.from(encodedHeader, 'base64url').toString(),
-    ) as { alg?: string };
-    if (header.alg !== 'HS256') {
-      throw new Error('Unsupported token algorithm');
-    }
-
-    const expected = createHmac('sha256', secret)
-      .update(`${encodedHeader}.${encodedPayload}`)
-      .digest();
-    const actual = Buffer.from(encodedSignature, 'base64url');
-    if (
-      expected.length !== actual.length ||
-      !timingSafeEqual(expected, actual)
-    ) {
-      throw new Error('Invalid token signature');
-    }
-
-    const payload = JSON.parse(
-      Buffer.from(encodedPayload, 'base64url').toString(),
-    ) as { exp?: number };
-    if (typeof payload.exp === 'number' && payload.exp < Date.now() / 1000) {
-      throw new Error('Token expired');
-    }
   }
 }

@@ -16,6 +16,9 @@ export class ChatLog {
   conversationId: string;
 
   @Prop({ required: true, index: true })
+  userId: string;
+
+  @Prop({ required: true, index: true })
   provider: string;
 
   @Prop({ required: true })
@@ -51,5 +54,6 @@ export class ChatLog {
 
 export const ChatLogSchema = SchemaFactory.createForClass(ChatLog);
 ChatLogSchema.index({ conversationId: 1, createdAt: -1 });
+ChatLogSchema.index({ userId: 1, conversationId: 1, createdAt: -1 });
 ChatLogSchema.index({ provider: 1, createdAt: -1 });
 ChatLogSchema.index({ status: 1, createdAt: -1 });

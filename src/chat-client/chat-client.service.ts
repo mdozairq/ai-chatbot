@@ -68,7 +68,7 @@ export class ChatClientService {
   ) {}
 
   /** Send a prompt and execute any supported tool calls before returning. */
-  async prompt(promptPayload: PromptPayloadDto): Promise<ChatResult> {
+  async prompt(promptPayload: PromptPayloadDto, userId: string): Promise<ChatResult> {
     const client = this.config.chat.client;
     const model = promptPayload.model || this.config.chat.model;
     const baseUrl = (
@@ -90,6 +90,7 @@ export class ChatClientService {
     }
     if (promptPayload.conversationId) {
       const priorMessages = await this.chatLog.getRecentMessages(
+        userId,
         promptPayload.conversationId,
       );
       messages.push(...priorMessages);
@@ -109,6 +110,7 @@ export class ChatClientService {
     await this.chatLog.start({
       requestId,
       conversationId,
+      userId,
       provider: client,
       requestedModel: model,
       request: {
@@ -222,6 +224,7 @@ export class ChatClientService {
   /** Stream provider text deltas as they arrive; tool calls remain on /chat. */
   async *promptStream(
     promptPayload: PromptPayloadDto,
+    userId: string,
     signal?: AbortSignal,
   ): AsyncGenerator<StreamEvent> {
     const client = this.config.chat.client;
@@ -244,6 +247,7 @@ export class ChatClientService {
     }
     if (promptPayload.conversationId) {
       const priorMessages = await this.chatLog.getRecentMessages(
+        userId,
         promptPayload.conversationId,
       );
       messages.push(...priorMessages);
@@ -266,6 +270,7 @@ export class ChatClientService {
     await this.chatLog.start({
       requestId,
       conversationId,
+      userId,
       provider: client,
       requestedModel: model,
       request: {
@@ -350,8 +355,8 @@ export class ChatClientService {
   }
 
   /** Backward-compatible method name; new callers should use prompt(). */
-  async chat(payload: PromptPayloadDto): Promise<ChatResult> {
-    return this.prompt(payload);
+  async chat(payload: PromptPayloadDto, userId: string): Promise<ChatResult> {
+    return this.prompt(payload, userId);
   }
 
   private headersFor(client: string): Record<string, string> {

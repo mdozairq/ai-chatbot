@@ -8,7 +8,7 @@ export class SummarizeService {
 
   constructor(private readonly chatClientService: ChatClientService) {}
 
-  async summarize(createSummarizeDto: CreateSummarizeDto) {
+  async summarize(createSummarizeDto: CreateSummarizeDto, userId: string) {
     const {
       text,
       length = 'medium',
@@ -56,7 +56,7 @@ export class SummarizeService {
       prompt,
       conversationId,
       images: createSummarizeDto.images,
-    });
+    }, userId);
     this.logger.log(
       `Summarize complete model=${chatResponse.model} summaryLength=${chatResponse.reply.length}`,
     );

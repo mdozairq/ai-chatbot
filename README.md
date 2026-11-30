@@ -91,11 +91,23 @@ and status/time. Automatic index creation is disabled when `APP_ENVIROMENT=prod`
 so production deployments should provision those indexes during deployment.
 
 The chat API exposes `POST /chat` for tool-enabled responses and `POST
-/chat/stream` for streamed text responses. Use
-`GET /chat/conversations/:conversationId` to load a known thread. The browser
-keeps its own recently used conversation IDs, so the API does not expose a
-server-wide history listing. Pass the returned `conversationId` on later
-prompts to continue with the last 20 successful text turns as model context.
+/chat/stream` for streamed text responses. Authenticated Google users can list
+their own recent threads with `GET /chat/conversations` and load one with
+`GET /chat/conversations/:conversationId`. Pass the returned `conversationId`
+on later prompts to continue with the last 20 successful text turns as model
+context.
+
+## Google sign-in
+
+Set `GOOGLE_CLIENT_ID` in the backend, `AUTH_SESSION_SECRET` to a random secret
+of at least 32 characters, and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` in the Next.js
+app to the same Google OAuth web client ID. Add the frontend origin
+(during local development, `http://localhost:3001`) to the client's authorized
+JavaScript origins in Google Cloud. The browser uses Google Identity Services;
+the API verifies each ID token's signature, issuer, audience, expiry, and
+verified email. Chat and summary routes require Google sign-in, and conversation
+logs are scoped to the verified Google subject. After Google sign-in, the app
+uses a 14-day HttpOnly session cookie, so refreshes keep the user signed in.
 
 ## Compile and run the project
 

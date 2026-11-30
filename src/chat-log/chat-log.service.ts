@@ -6,6 +6,7 @@ import { ChatLog, ChatLogStatus } from './schemas/chat-log.schema.js';
 export interface StartChatLog {
   requestId: string;
   conversationId: string;
+  userId: string;
   provider: string;
   requestedModel: string;
   request: Record<string, unknown>;
@@ -64,9 +65,35 @@ export class ChatLogService {
       .exec();
   }
 
-  async getConversation(conversationId: string) {
+  async listConversations(userId: string, limit = 50) {
+    const safeLimit = Number.isFinite(limit)
+      ? Math.min(100, Math.max(1, Math.floor(limit)))
+      : 50;
+    return this.model
+      .aggregate([
+        { $match: { userId } },
+        { $sort: { createdAt: -1 } },
+        {
+          $group: {
+            _id: '$conversationId',
+            conversationId: { $first: '$conversationId' },
+            lastActivity: { $first: '$createdAt' },
+            title: { $last: '$request.prompt' },
+            turnCount: { $sum: 1 },
+            totalTokens: { $sum: { $ifNull: ['$tokenUsage.totalTokens', 0] } },
+            model: { $first: '$resolvedModel' },
+          },
+        },
+        { $sort: { lastActivity: -1 } },
+        { $limit: safeLimit },
+        { $project: { _id: 0 } },
+      ])
+      .exec();
+  }
+
+  async getConversation(userId: string, conversationId: string) {
     const turns = await this.model
-      .find({ conversationId })
+      .find({ userId, conversationId })
       .select(
         'requestId conversationId provider requestedModel resolvedModel status request response tokenUsage toolCalls error createdAt durationMs',
       )
@@ -80,11 +107,12 @@ export class ChatLogService {
   }
 
   async getRecentMessages(
+    userId: string,
     conversationId: string,
     limit = 20,
   ): Promise<Array<{ role: 'user' | 'assistant'; content: string }>> {
     const turns = await this.model
-      .find({ conversationId, status: ChatLogStatus.SUCCEEDED })
+      .find({ userId, conversationId, status: ChatLogStatus.SUCCEEDED })
       .select('request.prompt response.reply')
       .sort({ createdAt: -1 })
       .limit(Math.min(50, Math.max(1, limit)))

@@ -6,6 +6,12 @@ export interface Config {
     mongo_db: MongoDb;
   };
   admin_secret_key: string;
+  google: {
+    client_id: string;
+  };
+  auth: {
+    session_secret: string;
+  };
   chat: {
     client: string;
     base_url?: string;
@@ -56,6 +62,12 @@ export const Configs = (): Config => {
     },
     admin_secret_key:
       process.env.ADMIN_SECRET_KEY || 'e3fd2ac5-c939-491b-aecf-0666908c071c',
+    google: {
+      client_id: process.env.GOOGLE_CLIENT_ID || '',
+    },
+    auth: {
+      session_secret: process.env.AUTH_SESSION_SECRET || '',
+    },
     chat: {
       client: chatClient,
       base_url: process.env.CHAT_BASE_URL,

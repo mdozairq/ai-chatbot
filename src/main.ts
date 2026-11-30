@@ -1,5 +1,6 @@
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { existsSync } from 'node:fs';
 import { json } from 'express';
 import { AppModule } from './app.module.js';
 import { GlobalResponseInterceptor } from './common/response.interceptor.js';
@@ -16,6 +17,9 @@ async function bootstrap() {
 
   const { port, env } = Configs();
   await app.listen(port);
-  logger.log(`Application listening on port ${port} (${env})`);
+  logger.log(
+    `Application listening on port ${port} (${env}); Google OAuth configured=${Boolean(Configs().google.client_id)}`,
+  );
 }
+if (existsSync('.env')) process.loadEnvFile('.env');
 await bootstrap();
