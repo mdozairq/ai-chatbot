@@ -12,10 +12,5 @@
         "dest": "src/main.ts",
         "methods": ["GET", "POST", "PUT", "PATCH", "HEAD", "DELETE", "OPTIONS"]
       }
-    ],
-    "functions": {
-      "src/main.ts": {
-        "maxDuration": 300
-      }
-    }
+    ]
 }
