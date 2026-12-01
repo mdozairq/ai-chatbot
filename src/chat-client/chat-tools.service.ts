@@ -27,6 +27,28 @@ const objectSchema = (
 export class ChatToolsService {
   constructor(@Inject(APP_CONFIG) private readonly config: Config) {}
 
+  /** Return a result only for a standalone, unambiguous arithmetic prompt. */
+  tryCalculatePrompt(
+    prompt: string,
+  ): { expression: string; result: number } | undefined {
+    const normalized = prompt.trim().replaceAll('×', '*').replaceAll('÷', '/');
+    const expression = normalized
+      .replace(/^(?:what\s+is|calculate|compute|solve)\s+/i, '')
+      .replace(/[?=]\s*$/, '')
+      .trim();
+    if (
+      !/[*/%^]|\d\s*[+-]\s*\d/.test(expression) ||
+      !/^[\d\s()+\-*/%^.e]+$/i.test(expression)
+    ) {
+      return undefined;
+    }
+    try {
+      return { expression, result: evaluateExpression(expression) };
+    } catch {
+      return undefined;
+    }
+  }
+
   readonly definitions: ToolDefinition[] = [
     {
       type: 'function',

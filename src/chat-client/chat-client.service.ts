@@ -85,11 +85,15 @@ export class ChatClientService {
     const images = (promptPayload.images ?? []).map((image) =>
       this.validateImageDataUrl(image),
     );
+    const automaticCalculation =
+      images.length === 0 && !systemPrompt
+        ? this.chatTools.tryCalculatePrompt(promptPayload.prompt)
+        : undefined;
     const messages: ChatMessage[] = [];
     if (systemPrompt && client !== 'anthropic' && client !== 'claude') {
       messages.push({ role: RoleEnum.SYSTEM, content: systemPrompt });
     }
-    if (promptPayload.conversationId) {
+    if (promptPayload.conversationId && !automaticCalculation) {
       const priorMessages = await this.chatLog.getRecentMessages(
         userId,
         promptPayload.conversationId,
@@ -112,14 +116,17 @@ export class ChatClientService {
       requestId,
       conversationId,
       userId,
-      provider: client,
+      provider: automaticCalculation ? 'calculator' : client,
       requestedModel: model,
       request: {
-        apiBaseUrl: this.safeBaseUrl(baseUrl),
+        apiBaseUrl: automaticCalculation ? 'local' : this.safeBaseUrl(baseUrl),
+        configuredProvider: client,
+        configuredModel: model,
         systemPrompt,
         prompt: promptPayload.prompt,
         role: RoleEnum.USER,
         toolsEnabled: true,
+        ...(automaticCalculation ? { automaticTool: 'calculator' } : {}),
         images: images.map((image) => this.imageAuditMetadata(image)),
       },
     });
@@ -129,6 +136,36 @@ export class ChatClientService {
     );
 
     try {
+      if (automaticCalculation) {
+        const reply = `${automaticCalculation.expression} = ${automaticCalculation.result}`;
+        const durationMs = Date.now() - startedAt;
+        await this.chatLog.complete(requestId, {
+          resolvedModel: 'calculator',
+          response: { reply, rawReply: reply },
+          tokenUsage: totalUsage,
+          providerCalls,
+          toolCalls: [
+            {
+              id: randomUUID(),
+              name: 'calculator',
+              arguments: { expression: automaticCalculation.expression },
+              result: automaticCalculation.result,
+              durationMs,
+              automatic: true,
+            },
+          ],
+          durationMs,
+        });
+        return {
+          model: 'calculator',
+          reply,
+          rawReply: reply,
+          requestId,
+          conversationId,
+          usage: totalUsage,
+        };
+      }
+
       for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
         const providerCallStartedAt = Date.now();
         const data = await this.request(
@@ -242,11 +279,15 @@ export class ChatClientService {
       this.validateImageDataUrl(image),
     );
     const systemPrompt = promptPayload.systemPrompt?.trim();
+    const automaticCalculation =
+      images.length === 0 && !systemPrompt
+        ? this.chatTools.tryCalculatePrompt(promptPayload.prompt)
+        : undefined;
     const messages: ChatMessage[] = [];
     if (systemPrompt && client !== 'anthropic' && client !== 'claude') {
       messages.push({ role: RoleEnum.SYSTEM, content: systemPrompt });
     }
-    if (promptPayload.conversationId) {
+    if (promptPayload.conversationId && !automaticCalculation) {
       const priorMessages = await this.chatLog.getRecentMessages(
         userId,
         promptPayload.conversationId,
@@ -272,15 +313,18 @@ export class ChatClientService {
       requestId,
       conversationId,
       userId,
-      provider: client,
+      provider: automaticCalculation ? 'calculator' : client,
       requestedModel: model,
       request: {
-        apiBaseUrl: this.safeBaseUrl(baseUrl),
+        apiBaseUrl: automaticCalculation ? 'local' : this.safeBaseUrl(baseUrl),
+        configuredProvider: client,
+        configuredModel: model,
         systemPrompt,
         prompt: promptPayload.prompt,
         role: RoleEnum.USER,
         streaming: true,
-        toolsEnabled: false,
+        toolsEnabled: Boolean(automaticCalculation),
+        ...(automaticCalculation ? { automaticTool: 'calculator' } : {}),
         images: images.map((image) => this.imageAuditMetadata(image)),
       },
     });
@@ -288,6 +332,31 @@ export class ChatClientService {
     yield { type: 'start', requestId, conversationId };
 
     try {
+      if (automaticCalculation) {
+        const reply = `${automaticCalculation.expression} = ${automaticCalculation.result}`;
+        const durationMs = Date.now() - startedAt;
+        await this.chatLog.complete(requestId, {
+          resolvedModel: 'calculator',
+          response: { reply, rawReply: reply },
+          tokenUsage: usage,
+          providerCalls: [],
+          toolCalls: [
+            {
+              id: randomUUID(),
+              name: 'calculator',
+              arguments: { expression: automaticCalculation.expression },
+              result: automaticCalculation.result,
+              durationMs,
+              automatic: true,
+            },
+          ],
+          durationMs,
+        });
+        yield { type: 'delta', text: reply };
+        yield { type: 'done', requestId, conversationId, model: 'calculator', usage };
+        return;
+      }
+
       const stream = await this.startTextStream(
         client,
         baseUrl,
