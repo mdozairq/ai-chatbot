@@ -96,7 +96,7 @@ export class ChatClientService {
       messages.push(...priorMessages);
     }
     messages.push({
-      role: promptPayload.role || RoleEnum.USER,
+      role: RoleEnum.USER,
       content: this.openAiContent(promptPayload.prompt, images),
     });
     const headers = this.headersFor(client);
@@ -117,7 +117,7 @@ export class ChatClientService {
         apiBaseUrl: this.safeBaseUrl(baseUrl),
         systemPrompt,
         prompt: promptPayload.prompt,
-        role: promptPayload.role || RoleEnum.USER,
+        role: RoleEnum.USER,
         toolsEnabled: true,
         images: images.map((image) => this.imageAuditMetadata(image)),
       },
@@ -253,7 +253,7 @@ export class ChatClientService {
       messages.push(...priorMessages);
     }
     messages.push({
-      role: promptPayload.role || RoleEnum.USER,
+      role: RoleEnum.USER,
       content: this.openAiContent(promptPayload.prompt, images),
     });
 
@@ -277,7 +277,7 @@ export class ChatClientService {
         apiBaseUrl: this.safeBaseUrl(baseUrl),
         systemPrompt,
         prompt: promptPayload.prompt,
-        role: promptPayload.role || RoleEnum.USER,
+        role: RoleEnum.USER,
         streaming: true,
         toolsEnabled: false,
         images: images.map((image) => this.imageAuditMetadata(image)),

@@ -28,7 +28,13 @@ async function bootstrap(): Promise<INestApplication> {
     { bodyParser: false },
   );
   app.use(json({ limit: '12mb' }));
-  app.useGlobalPipes(new ValidationPipe({ transform: true }));
+  app.useGlobalPipes(
+    new ValidationPipe({
+      transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    }),
+  );
   app.useGlobalFilters(new GlobalExceptionFilter());
   app.useGlobalInterceptors(new GlobalResponseInterceptor());
 

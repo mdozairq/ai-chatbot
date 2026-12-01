@@ -7,11 +7,13 @@ import { ChatClientModule } from './chat-client/chat-client.module.js';
 import { RolesGuard } from './role/role-guard.js';
 import { SummarizeModule } from './summarize/summarize.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { UsersModule } from './users/users.module.js';
 
 @Module({
   imports: [
     AppConfigModule,
     AuthModule,
+    UsersModule,
     DatabaseModule,
     SummarizeModule,
     ChatClientModule,

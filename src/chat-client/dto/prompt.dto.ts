@@ -1,5 +1,4 @@
 import {
-  IsEnum,
   IsArray,
   ArrayMaxSize,
   IsNotEmpty,
@@ -17,19 +16,18 @@ export enum RoleEnum {
 export class PromptPayloadDto {
   @IsString()
   @IsNotEmpty({ message: 'Prompt cannot be empty' })
+  @MaxLength(20_000)
   prompt: string;
 
   @IsString()
   @IsOptional()
+  @MaxLength(4_000)
   systemPrompt?: string;
 
   @IsString()
   @IsOptional()
+  @MaxLength(100)
   model?: string;
-
-  @IsEnum(RoleEnum)
-  @IsOptional()
-  role?: RoleEnum;
 
   @IsString()
   @IsOptional()
@@ -39,6 +37,7 @@ export class PromptPayloadDto {
   @IsArray()
   @ArrayMaxSize(1)
   @IsString({ each: true })
+  @MaxLength(11_200_000, { each: true })
   @IsOptional()
   images?: string[];
 }

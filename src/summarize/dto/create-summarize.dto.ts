@@ -11,6 +11,7 @@ import {
 export class CreateSummarizeDto {
   @IsString()
   @IsNotEmpty({ message: 'Text to summarize cannot be empty' })
+  @MaxLength(40_000)
   text: string;
 
   @IsString()

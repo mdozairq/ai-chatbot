@@ -4,10 +4,14 @@ import { Roles } from '../role/role-decorators.js';
 import { Role } from '../role/role.enum.js';
 import { AuthService, type GoogleUser } from './auth.service.js';
 import { GoogleCredentialDto } from './dto/google-credential.dto.js';
+import { UsersService } from '../users/users.service.js';
 
 @Controller('auth')
 export class AuthController {
-  constructor(@Inject(AuthService) private readonly authService: AuthService) {}
+  constructor(
+    @Inject(AuthService) private readonly authService: AuthService,
+    @Inject(UsersService) private readonly usersService: UsersService,
+  ) {}
 
   @Post('google')
   @Roles(Role.PUBLIC)
@@ -15,7 +19,8 @@ export class AuthController {
     @Body(new ValidationPipe({ expectedType: GoogleCredentialDto }))
     payload: GoogleCredentialDto,
   ) {
-    const user = await this.authService.verifyGoogleIdToken(payload.credential);
+    const verifiedUser = await this.authService.verifyGoogleIdToken(payload.credential);
+    const user = await this.usersService.upsertGoogleProfile(verifiedUser);
     return this.authService.createSession(user);
   }
 

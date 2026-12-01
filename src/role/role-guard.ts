@@ -13,6 +13,7 @@ import { HttpError } from '../errors/custom.errors.js';
 import { AuthService, type GoogleUser } from '../auth/auth.service.js';
 import { ROLES_KEY } from './role-decorators.js';
 import { Role } from './role.enum.js';
+import { UsersService } from '../users/users.service.js';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -21,6 +22,7 @@ export class RolesGuard implements CanActivate {
   constructor(
     @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(AuthService) private readonly authService: AuthService,
+    @Inject(UsersService) private readonly usersService: UsersService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -81,15 +83,18 @@ export class RolesGuard implements CanActivate {
       throw HttpError(HttpStatus.UNAUTHORIZED, 'Google sign-in required');
     }
 
+    let user: GoogleUser;
     try {
-      const user = this.authService.verifySessionToken(token);
-      (request as Request & { user?: GoogleUser }).user = user;
-      return true;
+      user = this.authService.verifySessionToken(token);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.error(`User token rejected: ${message}`);
       throw HttpError(HttpStatus.UNAUTHORIZED, 'Invalid or expired sign-in session');
     }
+
+    const activeUser = await this.usersService.getActiveIdentity(user.sub);
+    (request as Request & { user?: GoogleUser }).user = activeUser;
+    return true;
   }
 
   private readBearerToken(request: Request): string | undefined {
