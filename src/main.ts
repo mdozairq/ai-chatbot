@@ -1,29 +1,63 @@
 import 'reflect-metadata';
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe, type INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { existsSync } from 'node:fs';
-import { json } from 'express';
+import express, { json } from 'express';
+import { ExpressAdapter } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { GlobalResponseInterceptor } from './common/response.interceptor.js';
 import { Configs } from './config/config.js';
 import { GlobalExceptionFilter } from './errors/custom.errors.js';
 
-async function bootstrap() {
+const server = express();
+let appReady: Promise<INestApplication> | undefined;
+
+server.use((_request, _response, next) => {
+  if (!appReady) {
+    next(new Error('Nest application initialization has not started'));
+    return;
+  }
+  void appReady.then(() => next()).catch(next);
+});
+
+async function bootstrap(): Promise<INestApplication> {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create(AppModule, { bodyParser: false });
+  const app = await NestFactory.create(
+    AppModule,
+    new ExpressAdapter(server),
+    { bodyParser: false },
+  );
   app.use(json({ limit: '12mb' }));
   app.useGlobalPipes(new ValidationPipe({ transform: true }));
   app.useGlobalFilters(new GlobalExceptionFilter());
   app.useGlobalInterceptors(new GlobalResponseInterceptor());
 
-  const { port, env } = Configs();
-  await app.listen(port);
+  await app.init();
+  const { env } = Configs();
   logger.log(
-    `Application listening on port ${port} (${env}); Google OAuth configured=${Boolean(Configs().google.client_id)}`,
+    `Application initialized for ${env}; Google OAuth configured=${Boolean(Configs().google.client_id)}`,
   );
+  return app;
 }
 if (existsSync('.env')) process.loadEnvFile('.env');
-void bootstrap().catch((error: unknown) => {
-  console.error('Nest application failed to start', error);
-  process.exitCode = 1;
-});
+appReady = bootstrap();
+
+const isVercelRuntime = Boolean(
+  process.env.VERCEL || process.env.VERCEL_ENV || process.env.VERCEL_URL,
+);
+
+if (!isVercelRuntime) {
+  const localAppReady = appReady;
+  void localAppReady
+    .then(async (app) => {
+      const { port, env } = Configs();
+      await app.listen(port);
+      new Logger('Bootstrap').log(`Application listening on port ${port} (${env})`);
+    })
+    .catch((error: unknown) => {
+      console.error('Nest application failed to start', error);
+      process.exitCode = 1;
+    });
+}
+
+export default server;
