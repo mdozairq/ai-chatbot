@@ -31,6 +31,7 @@ type ChatResult = ProviderReply & {
 type ToolCall = { id: string; name: string; arguments: unknown };
 type ChatMessage = Record<string, unknown>;
 type StreamEvent =
+  | { type: 'start'; requestId: string; conversationId: string }
   | { type: 'delta'; text: string }
   | {
       type: 'done';
@@ -283,6 +284,8 @@ export class ChatClientService {
         images: images.map((image) => this.imageAuditMetadata(image)),
       },
     });
+
+    yield { type: 'start', requestId, conversationId };
 
     try {
       const stream = await this.startTextStream(

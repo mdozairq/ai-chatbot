@@ -80,7 +80,7 @@ export const Configs = (): Config => {
         (chatClient === 'nvidia'
           ? 'mistralai/mistral-large-4-1t-a52b'
           : 'qwen3:8b'),
-      timeout_ms: readPositiveInteger(process.env.CHAT_TIMEOUT_MS, 60_000),
+      timeout_ms: readPositiveInteger(process.env.CHAT_TIMEOUT_MS, 240_000),
     },
   };
 };
