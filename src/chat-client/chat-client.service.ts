@@ -425,17 +425,27 @@ export class ChatClientService {
       return data;
     }
 
+    const isNvidiaMinimax =
+      client === 'nvidia' && model === 'minimaxai/minimax-m3.1-flash';
     const nvidiaOptions =
       client === 'nvidia'
-        ? {
-            max_tokens: 4096,
-            stream: false,
-            temperature: 0.5,
-            top_p: 1,
-            frequency_penalty: 0,
-            presence_penalty: 0,
-            reasoning_effort: 'high',
-          }
+        ? isNvidiaMinimax
+          ? {
+              max_tokens: 16384,
+              stream: false,
+              seed: 0,
+              temperature: 1,
+              top_p: 0.95,
+            }
+          : {
+              max_tokens: 4096,
+              stream: false,
+              temperature: 0.5,
+              top_p: 1,
+              frequency_penalty: 0,
+              presence_penalty: 0,
+              reasoning_effort: 'high',
+            }
         : {};
     const { data } = await axios.post(
       `${baseUrl}/chat/completions`,
@@ -495,17 +505,27 @@ export class ChatClientService {
       return data as AsyncIterable<unknown>;
     }
 
+    const isNvidiaMinimax =
+      client === 'nvidia' && model === 'minimaxai/minimax-m3.1-flash';
     const nvidiaOptions =
       client === 'nvidia'
-        ? {
-            max_tokens: 4096,
-            temperature: 0.5,
-            top_p: 1,
-            frequency_penalty: 0,
-            presence_penalty: 0,
-            reasoning_effort: 'high',
-            stream_options: { include_usage: true },
-          }
+        ? isNvidiaMinimax
+          ? {
+              max_tokens: 16384,
+              seed: 0,
+              temperature: 1,
+              top_p: 0.95,
+              stream_options: { include_usage: true },
+            }
+          : {
+              max_tokens: 4096,
+              temperature: 0.5,
+              top_p: 1,
+              frequency_penalty: 0,
+              presence_penalty: 0,
+              reasoning_effort: 'high',
+              stream_options: { include_usage: true },
+            }
         : {};
     const usageOptions =
       client === 'openai' ? { stream_options: { include_usage: true } } : {};

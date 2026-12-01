@@ -54,7 +54,9 @@ For Ollama, `CHAT_BASE_URL` defaults to `http://127.0.0.1:11434`, and
 for OpenAI-compatible providers and as `x-api-key` for Anthropic.
 
 For NVIDIA vision, set `CHAT_CLIENT=nvidia` and `NVIDIA_API_KEY`. The default
-model is `mistralai/mistral-large-4-1t-a52b`; set `CHAT_MODEL` to override it.
+model is `minimaxai/minimax-m3.1-flash`; set `CHAT_MODEL` to select another
+NVIDIA model. This model uses the NVIDIA API's 16,384-token output limit,
+temperature `1`, top-p `0.95`, and seed `0`, and supports streamed responses.
 The `/chat` endpoint accepts one `images` item as a PNG/JPEG/WebP base64 data
 URL alongside the text prompt. `findImageDataUrl(1)` in
 `src/chat-client/image-input.ts` reads a local `image_1.png`, `.jpg`, `.jpeg`, or

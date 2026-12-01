@@ -78,7 +78,7 @@ export const Configs = (): Config => {
       model:
         process.env.CHAT_MODEL ||
         (chatClient === 'nvidia'
-          ? 'mistralai/mistral-large-4-1t-a52b'
+          ? 'minimaxai/minimax-m3.1-flash'
           : 'qwen3:8b'),
       timeout_ms: readPositiveInteger(process.env.CHAT_TIMEOUT_MS, 240_000),
     },
